@@ -10,6 +10,10 @@ from iterable_text_io import IterableTextIO
 class DataError(Exception):
     pass
 
+class BaseCurrencyError(Exception):
+    def __init__(self, currencies_found: list[str]):
+        self.currencies_found = currencies_found
+
 
 DATE_COLUMNS = ["Expiry", "ReportDate", "Date", "TradeDate"]
 STATEMENT_OF_FUNDS_SECTION_CODE = "STFU"
@@ -94,12 +98,12 @@ def read_statement_of_funds(filename: str, filebuf):
 
         # Base currency must be EUR because we are going to calculate German taxes which must be in EUR
         df_base_currency = df.query("LevelOfDetail == 'BaseCurrency'")
-        base_currency = ", ".join(df_base_currency["CurrencyPrimary"].unique())
-        if base_currency != "EUR":
-            print(f"Die Basiswährung des Kontos muss EUR sein. In diesem FlexQuery-Report wurden dagegen die folgende Basiswährung gefunden: {base_currency}")
-            return
+        base_currencies = df_base_currency["CurrencyPrimary"].unique()
+        if base_currencies != ["EUR"]:
+            raise BaseCurrencyError(currencies_found=base_currencies)
 
         # Fees of forex transactions
+        base_currency = base_currencies[0]
         df_forex_fees = (df
                          .query(f"ActivityCode == 'FOREX' and LevelOfDetail == 'Currency' and CurrencyPrimary == '{base_currency}'")
                          .groupby("TradeID", as_index=False)[["Amount"]]
