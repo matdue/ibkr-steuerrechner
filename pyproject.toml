@@ -5,7 +5,7 @@ description = "Zur Berechnung der Steuerschuld von Optionen- und Aktiengeschäft
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
-    "babel==2.18.0",
+    "babel==2.19.0",
     "numpy==2.5.5",
     "pandas==3.1.1",
     "python-dateutil==4.0.0",
