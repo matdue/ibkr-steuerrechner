@@ -1,3 +1,4 @@
+import decimal
 from decimal import Decimal
 from typing import Iterator
 
@@ -50,7 +51,7 @@ def csv_part(all_lines: Iterator[str], section_code: str):
             yield line
 
 
-def read_csv_part(filebuf, section_code: str, required_columns: list[str]):
+def read_csv_part(filebuf, section_code: str, required_columns: list[str]) -> pd.DataFrame:
     df = pd.read_csv(IterableTextIO(csv_part(filebuf, section_code)),
                      usecols=required_columns,
                      parse_dates=[col
@@ -102,24 +103,12 @@ def read_statement_of_funds(filename: str, filebuf):
         if base_currencies != ["EUR"]:
             raise BaseCurrencyError(currencies_found=base_currencies)
 
-        # Fees of forex transactions
-        base_currency = base_currencies[0]
-        df_forex_fees = (df
-                         .query(f"ActivityCode == 'FOREX' and LevelOfDetail == 'Currency' and CurrencyPrimary == '{base_currency}'")
-                         .groupby("TradeID", as_index=False)[["Amount"]]
-                         .sum())
-        df_base_currency = df_base_currency.merge(df_forex_fees, how="left", on="TradeID", suffixes=(None, "_forex_fee"))
-        df_base_currency["Amount_forex_fee"] = df_base_currency["Amount_forex_fee"].fillna(Decimal(0))
-        df_base_currency["Amount"] += df_base_currency["Amount_forex_fee"]
-        df_base_currency = df_base_currency.drop(columns=["Amount_forex_fee"])
-
-        df_orig_currency = df.query(f"LevelOfDetail == 'Currency' and CurrencyPrimary != '{base_currency}'")
-        df = df_base_currency.merge(df_orig_currency, how="left", on="TransactionID", suffixes=(None, "_orig"))
-
-        # Fix FX rate because the current FX rate does not include trade commissions
-        df["FXRateToBase_orig"] = df.apply(
-            lambda row: abs(round(row["Amount"] / row["Amount_orig"], 5)) if row["ActivityCode"] == "FOREX"
-            else row["FXRateToBase_orig"], axis=1)
+        # Keep lines with original currency only; BaseCurrency lines are just duplicates
+        df = df[df["LevelOfDetail"] == "Currency"]
+        df = df.assign(
+            Amount_EUR=(df["Amount"] * df["FXRateToBase"])
+                .apply(lambda x: x.quantize(Decimal('1e-9'), rounding=decimal.ROUND_HALF_EVEN))
+        )
 
         return df
     except Exception:

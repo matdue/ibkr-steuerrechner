@@ -32,7 +32,7 @@ class Money:
         if not isinstance(other, numbers.Number):
             raise TypeError("Operand must be a number")
 
-    def __add__(self, other: Self) -> Self:
+    def __add__(self, other: Self) -> Money:
         self._validate_money_with_same_currency(other)
         return Money(self.amount + other.amount, self.currency)
 
@@ -42,15 +42,15 @@ class Money:
         else:
             return self.__add__(other)
 
-    def __sub__(self, other: Self) -> Self:
+    def __sub__(self, other: Self) -> Money:
         self._validate_money_with_same_currency(other)
         return Money(self.amount - other.amount, self.currency)
 
-    def __mul__(self, other) -> Self:
+    def __mul__(self, other) -> Money:
         self._validate_number(other)
         return Money(self.amount * other, self.currency)
 
-    def __truediv__(self, other) -> Self:
+    def __truediv__(self, other) -> Money:
         self._validate_number(other)
         return Money(self.amount / other, self.currency)
 
@@ -74,25 +74,25 @@ class Money:
         self._validate_money_with_same_currency(other)
         return self.amount >= other.amount
 
-    def __ne__(self, other) -> Self:
+    def __ne__(self, other) -> bool:
         return not self.__eq__(other)
 
-    def __neg__(self) -> Self:
+    def __neg__(self) -> Money:
         return Money(-self.amount, self.currency)
 
-    def __abs__(self) -> Self:
+    def __abs__(self) -> Money:
         return Money(abs(self.amount), self.currency)
 
     def __float__(self):
         return float(self.amount)
 
-    def as_zero(self) -> Self:
+    def as_zero(self) -> Money:
         return Money(Decimal(0).quantize(self.amount), self.currency)
 
-    def with_value(self, value: Decimal) -> Self:
+    def with_value(self, value: Decimal) -> Money:
         return Money(value, self.currency)
 
-    def with_value_keep_precision(self, value: Decimal) -> Self:
+    def with_value_keep_precision(self, value: Decimal) -> Money:
         return Money(value.quantize(self.amount), self.currency)
 
     def is_positive(self) -> bool:
@@ -110,7 +110,7 @@ class Money:
     def sign(self) -> int:
         return 1 if self.amount >= 0 else -1
 
-    def copy_sign(self, other: Self) -> Self:
+    def copy_sign(self, other: Self) -> Money:
         return Money(self.amount.copy_sign(other.amount), self.currency)
 
     def quantize(self, exp: Self | Decimal, rounding=None, context=None):

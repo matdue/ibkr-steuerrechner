@@ -20,12 +20,15 @@ class InterestTests(unittest.TestCase):
         result = read_report("resources/interest/credit.csv")
 
         self.assertEqual(2, len(result._interests))
-        self.assertEqual(Interest(date.fromisoformat("20230503"),
-                                  Money(Decimal("8.3706696"), "EUR"),
-                                  "USD Credit Interest for Apr-2023"), result._interests[0])
-        self.assertEqual(Interest(date.fromisoformat("20230503"),
-                                  Money(Decimal("6.19"), "EUR"),
-                                  "EUR Credit Interest for Apr-2023"), result._interests[1])
+        self.assertCountEqual(result._interests,
+                              [
+                                  Interest(date.fromisoformat("20230503"),
+                                           Money(Decimal("8.3706696"), "EUR"),
+                                           "USD Credit Interest for Apr-2023"),
+                                  Interest(date.fromisoformat("20230503"),
+                                           Money(Decimal("6.19"), "EUR"),
+                                           "EUR Credit Interest for Apr-2023")
+                              ])
 
 
 if __name__ == '__main__':

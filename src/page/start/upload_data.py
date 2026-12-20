@@ -23,9 +23,8 @@ def create_report(data_files: list):
         # Mix trade data into statement data and vice versa
         df_trades = df_trades.merge(df_statement_of_funds.filter(["TradeID", "AssetClass", "Symbol", "Buy/Sell",
                                                                   "Date", "ActivityDescription", "TradeQuantity",
-                                                                  "Amount", "CurrencyPrimary", "Amount_orig",
-                                                                  "CurrencyPrimary_orig", "FXRateToBase_orig",
-                                                                  "SubCategory"]),
+                                                                  "Amount", "CurrencyPrimary", "Amount_EUR",
+                                                                  "FXRateToBase", "SubCategory"]),
                                     how="left",
                                     on=["TradeID", "AssetClass", "Symbol", "Buy/Sell"])
         if not df_trades.empty:
@@ -51,6 +50,7 @@ def create_report(data_files: list):
         pd.concat(df_all_statement_of_funds).apply(lambda row: result.process_statement(row), axis=1)
     if df_all_corporate_actions:
         pd.concat(df_all_corporate_actions).apply(lambda row: result.process_corporate_action(row), axis=1)
+    result.post_process()
     return result
 
 

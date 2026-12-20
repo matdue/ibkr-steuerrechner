@@ -1,3 +1,4 @@
+import bisect
 from dataclasses import dataclass, field
 
 from transaction import Transaction, BuySell, OpenCloseIndicator
@@ -25,7 +26,7 @@ class ForeignCurrencyAccount:
         if not ((txn.buy_sell == BuySell.BUY and txn.open_close == OpenCloseIndicator.OPEN) or
                 (txn.buy_sell == BuySell.SELL and txn.open_close == OpenCloseIndicator.CLOSE)):
             raise ValueError("Buy must match open, sell must match close")
-        self.transactions.append(txn)
+        bisect.insort(self.transactions, txn, key=lambda t: t.date)
 
     def transaction_pairs(self, year: int) -> list[TransactionPair]:
         return to_opening_closing_pairs(self.transactions, year)

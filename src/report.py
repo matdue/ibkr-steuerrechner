@@ -3,7 +3,7 @@ from datetime import date
 from decimal import Decimal
 from io import BytesIO
 from itertools import groupby
-from typing import Iterable, Self
+from typing import Iterable
 
 import pandas as pd
 
@@ -12,7 +12,7 @@ from deposit import Deposit
 from depot_position import DepotPosition, DepotPositionType
 from dividend import Dividend
 from foreign_currency_account import ForeignCurrencyAccount
-from forex import Forex
+from forex import Forex, ForexLeg
 from interest import Interest
 from money import Money
 from option import Option
@@ -46,7 +46,7 @@ class Result:
         csv = df_export.to_csv(index=False)
         return csv
 
-    def to_excel(self, name: str, columns: dict[str, str], decimal_columns: list[str] = None) -> BytesIO:
+    def to_excel(self, name: str, columns: dict[str, str], decimal_columns: list[str]) -> BytesIO:
         df_export = self.df.filter(columns.keys())
         if decimal_columns:
             for decimal_column in decimal_columns:
@@ -59,7 +59,7 @@ class Result:
         excel_file.seek(0)
         return excel_file
 
-    def filter(self, by: str, sub_categories: list[str]) -> Self:
+    def filter(self, by: str, sub_categories: list[str]) -> Result:
         df_filtered = self.df[self.df[by].isin(sub_categories)]
         return Result(self.year, df_filtered)
 
@@ -89,7 +89,7 @@ class Report:
 
     def add_interest(self, row: pd.Series):
         interest = Interest(row["Date"],
-                            Money(row["Amount"], row["CurrencyPrimary"]),
+                            Money(row["Amount_EUR"], "EUR"),
                             row["ActivityDescription"])
         self._interests.append(interest)
         self.add_foreign_currency_flow(row, False)
@@ -103,7 +103,7 @@ class Report:
     def add_dividend(self, row: pd.Series):
         dividend = Dividend(row["Date"],
                             row["ReportDate"],
-                            Money(row["Amount"], row["CurrencyPrimary"]),
+                            Money(row["Amount_EUR"], "EUR"),
                             row["ActivityDescription"],
                             row["ActionID"],
                             row["ActivityCode"] == "FRTAX",
@@ -124,17 +124,17 @@ class Report:
             activity=row["ActivityDescription"],
             buy_sell=None,
             open_close=OpenCloseIndicator.CLOSE,
-            quantity=-row["Amount_orig"],
-            amount=Money(row["Amount"], row["CurrencyPrimary"]),
-            amount_orig=Money(row["Amount_orig"], row["CurrencyPrimary_orig"]),
-            fx_rate=row["FXRateToBase_orig"]
+            quantity=-row["Amount"],
+            amount=Money(row["Amount_EUR"], "EUR"),
+            amount_orig=Money(row["Amount"], row["CurrencyPrimary"]),
+            fx_rate=row["FXRateToBase"]
         )
         depot_position.add_transaction(maturity_transaction)
         self.add_foreign_currency_flow(row, True)
 
     def add_foreign_currency_flow(self, row: pd.Series, taxable: bool):
-        foreign_currency_code = row["CurrencyPrimary_orig"]
-        if not foreign_currency_code or pd.isna(foreign_currency_code):
+        foreign_currency_code = row["CurrencyPrimary"]
+        if not foreign_currency_code or pd.isna(foreign_currency_code) or foreign_currency_code == "EUR":
             return
 
         foreign_currency_account = self._foreign_currency_accounts.get(foreign_currency_code, None)
@@ -142,7 +142,8 @@ class Report:
             foreign_currency_account = ForeignCurrencyAccount(foreign_currency_code)
             self._foreign_currency_accounts[foreign_currency_code] = foreign_currency_account
 
-        amount_orig = Money(row["Amount_orig"].quantize(Decimal("1.00")), row["CurrencyPrimary_orig"])
+        amount_orig = Money(row["Amount"].quantize(Decimal("1.00")), row["CurrencyPrimary"])
+        amount_EUR = Money(row["Amount_EUR"].quantize(Decimal("1.00")), "EUR")
         foreign_currency_account.add_transaction(Transaction(
             trade_id=row["TradeID"],
             date=row["Date"],
@@ -151,20 +152,36 @@ class Report:
             buy_sell=BuySell.BUY if amount_orig.amount >= 0 else BuySell.SELL,
             open_close=OpenCloseIndicator.OPEN if amount_orig.amount >= 0 else OpenCloseIndicator.CLOSE,
             quantity=amount_orig.amount,
-            amount=Money(row["Amount"].quantize(Decimal("1.00")), row["CurrencyPrimary"]).copy_sign(amount_orig),
+            amount=amount_EUR,
             amount_orig=amount_orig,
-            fx_rate=row["FXRateToBase_orig"],
+            fx_rate=row["FXRateToBase"],
             acquisition=AcquisitionType.GENUINE if taxable else AcquisitionType.NON_GENUINE
         ))
 
+    def add_foreign_currency_transaction(self, txn: Transaction):
+        foreign_currency_code = txn.amount_orig.currency
+
+        foreign_currency_account = self._foreign_currency_accounts.get(foreign_currency_code, None)
+        if foreign_currency_account is None:
+            foreign_currency_account = ForeignCurrencyAccount(foreign_currency_code)
+            self._foreign_currency_accounts[foreign_currency_code] = foreign_currency_account
+
+        foreign_currency_account.add_transaction(txn)
+
     def add_forex(self, row: pd.Series):
-        forex = Forex(row["TradeID"],
-                      row["Date"],
-                      row["ActivityDescription"],
-                      Money(row["Amount"], row["CurrencyPrimary"]),
-                      Money(row["Amount_orig"].quantize(Decimal("1.00")), row["CurrencyPrimary_orig"]))
-        self._forexes.append(forex)
-        self.add_foreign_currency_flow(row, True)
+        leg = ForexLeg(row["ActivityDescription"],
+                       Money(row["Amount_EUR"], "EUR"),
+                       Money(row["Amount"].quantize(Decimal("1.00")), row["CurrencyPrimary"]))
+        trade_id = row["TradeID"]
+        forex = next((f for f in self._forexes if f.trade_id == trade_id), None)
+        if forex is None:
+            forex = Forex(row["TradeID"],
+                          row["Date"],
+                          [leg])
+            self._forexes.append(forex)
+        else:
+            forex.legs.append(leg)
+        # Forex is added in post_process() to foreign currency pots
 
     def add_unknown_line(self, row: pd.Series):
         unknown_line = UnknownLine(row["Date"],
@@ -363,9 +380,10 @@ class Report:
 
     def get_forexes(self, year: int) -> Result:
         df = pd.DataFrame(columns=["date", "activity", "amount"],
-                          data=((x.date, x.activity, round(x.amount.amount, 2))
-                                for x in self._forexes
-                                if x.date.year == year))
+                          data=((f.date, x.activity, round(x.amount.amount, 2))
+                                for f in self._forexes
+                                if f.date.year == year
+                                for x in f.legs))
         df.insert(0, "sequence", pd.Series(range(1, len(df)+1)))
         result = Result(year, df)
         return result
@@ -565,9 +583,9 @@ class Report:
                 buy_sell=BuySell(row["Buy/Sell"]),
                 open_close=OpenCloseIndicator(row["Open/CloseIndicator"]),
                 quantity=row["TradeQuantity"],
-                amount=Money(row["Amount"], row["CurrencyPrimary"]),
-                amount_orig=Money(row["Amount_orig"], row["CurrencyPrimary_orig"]),
-                fx_rate=row["FXRateToBase_orig"]
+                amount=Money(row["Amount_EUR"], "EUR"),
+                amount_orig=Money(row["Amount"], row["CurrencyPrimary"]),
+                fx_rate=row["FXRateToBase"]
             ))
 
     def process_corporate_action(self, row: pd.Series):
@@ -619,3 +637,9 @@ class Report:
                 for transaction in src_depot_position.transactions:
                     dst_depot_position.add_transaction(transaction)
                 self._stocks.remove(src_depot_position)
+
+    def post_process(self):
+        # A forex transaction might span several rows, so we have to process them afterward
+        for forex in self._forexes:
+            for forex_txn in forex.get_transactions(True):
+                self.add_foreign_currency_transaction(forex_txn)
