@@ -1,11 +1,15 @@
 import io
+from pathlib import Path
 
 from flex_query import read_statement_of_funds, read_trades, read_corporate_actions
 from report import Report
 
+TESTS_DIR = Path(__file__).parent
+
 
 def read_report(filename: str) -> Report:
-    with open(filename, encoding="utf-8") as csv_file:
+    path = TESTS_DIR / filename
+    with open(path, encoding="utf-8") as csv_file:
         data_file_content = csv_file.read()
         df_statement_of_funds = read_statement_of_funds(filename, io.StringIO(data_file_content))
         df_trades = read_trades(filename, io.StringIO(data_file_content))

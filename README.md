@@ -16,10 +16,10 @@ Dieses Programm steht online zur Verfügung: https://ibkr-steuerrechner.streamli
 
 Das Hosting erfolgt in der [Streamlit Community Cloud](https://streamlit.io/cloud). Falls das Programm nicht aktiv ist, starten Sie es über den Button, der in diesem Fall dargestellt wird.
 
-Alternativ können Sie das Programm auf ihren eigenen Rechner herunterladen und dort starten. Grundkenntnisse in Python sind erforderlich, alle Abhängigkeiten sind in `requirements.txt` aufgelistet. Der Start erfolgt über `streamlit run src/app.py`
+Alternativ können Sie das Programm auf ihren eigenen Rechner herunterladen und dort starten. Grundkenntnisse in Python sind erforderlich, alle Abhängigkeiten sind in `pyproject.toml` aufgelistet. Der Start erfolgt über `uv run streamlit run src/app.py`
 
 ## Weiterentwicklung
 
 Dieses Programm ist Open Source. Sie sind eingeladen, selbst Änderungen vorzunehmen oder Erweiterungen zu programmieren und sie anschließend per Pull-Request bereitzustellen.
 
-Lokal können die Unit Tests mit `PYTHONPATH=$PWD/src python -m unittest` ausgeführt werden.
+Lokal können die Unit Tests mit `uv run pytest` ausgeführt werden.
