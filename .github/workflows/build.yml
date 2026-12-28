@@ -36,8 +36,19 @@ jobs:
         aws-region: eu-central-1
         role-to-assume: ${{ env.OIDC_PROVIDER_ROLE }}
 
+    - name: Configure uv to use AWS CodeArtifact
+      if: ${{ env.OIDC_PROVIDER_ROLE != '' }}
+      env:
+        CODEARTIFACT_DOMAIN: ${{ vars.CODEARTIFACT_DOMAIN }}
+        CODEARTIFACT_REPOSITORY: ${{ vars.CODEARTIFACT_REPOSITORY }}
+      run: |
+        CODEARTIFACT_TOKEN="$(aws codeartifact get-authorization-token --domain "$CODEARTIFACT_DOMAIN" --query authorizationToken --output text)"
+        echo "::add-mask::$CODEARTIFACT_TOKEN"
+        CODEARTIFACT_URL="$(aws codeartifact get-repository-endpoint --domain "$CODEARTIFACT_DOMAIN" --repository "$CODEARTIFACT_REPOSITORY" --format pypi --query repositoryEndpoint --output text)"
+        echo "UV_DEFAULT_INDEX=https://aws:${CODEARTIFACT_TOKEN}@${CODEARTIFACT_URL#https://}simple/" >> "$GITHUB_ENV"
+
     - name: Install dependencies
-      run: uv sync --locked --all-extras --dev
+      run: uv sync --frozen --all-extras --dev
 
     - name: Run tests
       run: uv run pytest
