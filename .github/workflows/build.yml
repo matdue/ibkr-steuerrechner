@@ -35,6 +35,7 @@ jobs:
       with:
         aws-region: eu-central-1
         role-to-assume: ${{ env.OIDC_PROVIDER_ROLE }}
+        mask-aws-account-id: true
 
     - name: Configure uv to use AWS CodeArtifact
       if: ${{ env.OIDC_PROVIDER_ROLE != '' }}
@@ -42,6 +43,8 @@ jobs:
         CODEARTIFACT_DOMAIN: ${{ vars.CODEARTIFACT_DOMAIN }}
         CODEARTIFACT_REPOSITORY: ${{ vars.CODEARTIFACT_REPOSITORY }}
       run: |
+        AWS_ACCOUNT_ID="$(aws sts get-caller-identity --query Account --output text)"
+        echo "::add-mask::$AWS_ACCOUNT_ID"
         CODEARTIFACT_TOKEN="$(aws codeartifact get-authorization-token --domain "$CODEARTIFACT_DOMAIN" --query authorizationToken --output text)"
         echo "::add-mask::$CODEARTIFACT_TOKEN"
         CODEARTIFACT_URL="$(aws codeartifact get-repository-endpoint --domain "$CODEARTIFACT_DOMAIN" --repository "$CODEARTIFACT_REPOSITORY" --format pypi --query repositoryEndpoint --output text)"
